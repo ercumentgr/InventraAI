@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventra
+      POSTGRES_USER: inventra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD}
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U inventra -d inventra"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - inventory-data:/var/lib/postgresql/data
+  api:
+    restart: unless-stopped
+    build:
+      context: ./publish/api
+      dockerfile: ../../Dockerfile
+    environment:
+      ConnectionStrings__Inventory: "Host=postgres;Database=inventra;Username=inventra;Password=${POSTGRES_PASSWORD}"
+      Jwt__Key: ${INVENTRA_JWT_KEY:?Configure INVENTRA_JWT_KEY}
+      Database__Migrate: "true"
+      Bootstrap__Email: ${INVENTRA_ADMIN_EMAIL:-}
+      Bootstrap__Password: ${INVENTRA_ADMIN_PASSWORD:-}
+      Demo__Seed: ${INVENTRA_DEMO_SEED:-false}
+      AI__Provider: ${INVENTRA_AI_PROVIDER:-}
+      AI__Model: ${INVENTRA_AI_MODEL:-}
+      AI__ApiKey: ${INVENTRA_AI_API_KEY:-}
+      AI__OllamaUrl: ${INVENTRA_OLLAMA_URL:-http://host.docker.internal:11434/}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${INVENTRA_API_PORT:-5080}:8080"
+    healthcheck:
+      test: [CMD, dotnet, InventraAI.API.dll, --health-probe]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  inventory-data:
